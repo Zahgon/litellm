@@ -39,11 +39,11 @@ class VertexAIModelRoute(str, Enum):
     OPENAI_COMPATIBLE = "openai"
     AGENT_ENGINE = "agent_engine"
 
+
 VERTEX_AI_MODEL_ROUTES = [f"{route.value}/" for route in VertexAIModelRoute]
 
-def get_vertex_ai_model_route(
-    model: str, litellm_params: Optional[dict] = None
-) -> VertexAIModelRoute:
+
+def get_vertex_ai_model_route(model: str, litellm_params: Optional[dict] = None) -> VertexAIModelRoute:
     """
     Determine which handler to use for a Vertex AI model based on the model name.
 
@@ -66,7 +66,7 @@ def get_vertex_ai_model_route(
 
         >>> get_vertex_ai_model_route("openai/gpt-oss-120b")
         VertexAIModelRoute.MODEL_GARDEN
-        
+
         >>> get_vertex_ai_model_route("1234567890", {"api_base": "http://10.96.32.8"})
         VertexAIModelRoute.GEMINI  # Numeric endpoints with api_base use HTTP path
     """
@@ -82,20 +82,20 @@ def get_vertex_ai_model_route(
     # Check for agent_engine models (Reasoning Engines)
     if "agent_engine/" in model:
         return VertexAIModelRoute.AGENT_ENGINE
-    
+
     # Check if numeric endpoint ID with custom api_base (PSC endpoint)
     # Route to GEMINI (HTTP path) to support PSC endpoints properly
     if model.isdigit() and litellm_params and litellm_params.get("api_base"):
         return VertexAIModelRoute.GEMINI
-    
+
     # Check for partner models (llama, mistral, claude, etc.)
     if VertexAIPartnerModels.is_vertex_partner_model(model=model):
         return VertexAIModelRoute.PARTNER_MODELS
-    
+
     # Check for BGE models
     if "bge/" in model or "bge" in model.lower():
         return VertexAIModelRoute.BGE
-    
+
     # Check for gemma models
     if "gemma/" in model:
         return VertexAIModelRoute.GEMMA
@@ -119,9 +119,7 @@ def get_supports_system_message(
         _custom_llm_provider = custom_llm_provider
         if custom_llm_provider == "vertex_ai_beta":
             _custom_llm_provider = "vertex_ai"
-        supports_system_message = supports_system_messages(
-            model=model, custom_llm_provider=_custom_llm_provider
-        )
+        supports_system_message = supports_system_messages(model=model, custom_llm_provider=_custom_llm_provider)
 
         # Vertex Models called in the `/gemini` request/response format also support system messages
         if litellm.VertexGeminiConfig._is_model_gemini_spec_model(model):
@@ -144,9 +142,7 @@ def get_supports_response_schema(
     if custom_llm_provider == "vertex_ai_beta":
         _custom_llm_provider = "vertex_ai"
 
-    _supports_response_schema = supports_response_schema(
-        model=model, custom_llm_provider=_custom_llm_provider
-    )
+    _supports_response_schema = supports_response_schema(model=model, custom_llm_provider=_custom_llm_provider)
 
     return _supports_response_schema
 
@@ -181,35 +177,33 @@ def supports_response_json_schema(model: str) -> bool:
 
 from typing import Literal, Optional
 
-all_gemini_url_modes = Literal[
-    "chat", "embedding", "batch_embedding", "image_generation", "count_tokens"
-]
+all_gemini_url_modes = Literal["chat", "embedding", "batch_embedding", "image_generation", "count_tokens"]
 
 
 def get_vertex_base_model_name(model: str) -> str:
     """
     Strip routing prefixes from model name for PSC/endpoint URL construction.
-    
-    Patterns like "bge/", "gemma/", "openai/" are used for internal routing but 
+
+    Patterns like "bge/", "gemma/", "openai/" are used for internal routing but
     should not appear in the actual endpoint URL. Routing prefixes are derived
     from VertexAIModelRoute enum values.
-    
+
     Args:
         model: The model name with potential prefix (e.g., "bge/123456", "gemma/gemma-3-12b-it")
-        
+
     Returns:
         str: The model name without routing prefix (e.g., "123456", "gemma-3-12b-it")
-        
+
     Examples:
         >>> get_vertex_base_model_name("bge/378943383978115072")
         "378943383978115072"
-        
+
         >>> get_vertex_base_model_name("gemma/gemma-3-12b-it")
         "gemma-3-12b-it"
-        
+
         >>> get_vertex_base_model_name("openai/gpt-oss-120b")
         "gpt-oss-120b"
-        
+
         >>> get_vertex_base_model_name("1234567890")
         "1234567890"
     """
@@ -218,7 +212,7 @@ def get_vertex_base_model_name(model: str) -> str:
     for route in VERTEX_AI_MODEL_ROUTES:
         if model.startswith(route):
             return model.replace(route, "", 1)
-    
+
     return model
 
 
@@ -242,16 +236,16 @@ def _get_embedding_url(
 ) -> Tuple[str, str]:
     """
     Get URL for embedding models.
-    
+
     Handles special patterns:
     - bge/endpoint_id -> strips to endpoint_id for endpoints/ routing
     - numeric model -> routes to endpoints/
     - regular model -> routes to publishers/google/models/
     - models with uses_embed_content flag -> use embedContent endpoint instead of predict
-    """    
+    """
     original_model = model
     model = get_vertex_base_model_name(model=model)
-    
+
     try:
         model_info = litellm.get_model_info(
             model=original_model,
@@ -260,16 +254,16 @@ def _get_embedding_url(
         uses_embed_content = model_info.get("uses_embed_content", False)
     except Exception:
         uses_embed_content = False
-    
+
     endpoint = "embedContent" if uses_embed_content else "predict"
-    
+
     base_url = get_vertex_base_url(vertex_location)
-    
+
     if model.isdigit():
         url = f"{base_url}/{vertex_api_version}/projects/{vertex_project}/locations/{vertex_location}/endpoints/{model}:{endpoint}"
     else:
         url = f"{base_url}/v1/projects/{vertex_project}/locations/{vertex_location}/publishers/google/models/{model}:{endpoint}"
-    
+
     return url, endpoint
 
 
@@ -285,15 +279,15 @@ def _get_vertex_url(
     endpoint: Optional[str] = None
 
     model = litellm.VertexGeminiConfig.get_model_for_vertex_ai_url(model=model)
-    
+
     if mode == "chat":
         ### SET RUNTIME ENDPOINT ###
         endpoint = "generateContent"
         base_url = get_vertex_base_url(vertex_location)
-        
+
         if stream is True:
             endpoint = "streamGenerateContent"
-        
+
         # if model is only numeric chars then it's a fine tuned gemini model
         # model = 4965075652664360960
         # send to this url: url = f"{base_url}/{version}/projects/{vertex_project}/locations/{vertex_location}/endpoints/{model}:{endpoint}"
@@ -303,7 +297,7 @@ def _get_vertex_url(
         else:
             # Regular model - use publishers/google/models/ path
             url = f"{base_url}/{vertex_api_version}/projects/{vertex_project}/locations/{vertex_location}/publishers/google/models/{model}:{endpoint}"
-        
+
         if stream is True:
             url += "?alt=sse"
     elif mode == "embedding":
@@ -331,6 +325,34 @@ def _get_vertex_url(
     return url, endpoint
 
 
+VERTEX_EXPRESS_BASE_URL = "https://aiplatform.googleapis.com"
+
+
+def _get_vertex_express_url(
+    mode: all_gemini_url_modes,
+    model: str,
+    stream: Optional[bool],
+    api_key: str,
+) -> Tuple[str, str]:
+    model = litellm.VertexGeminiConfig.get_model_for_vertex_ai_url(model=model)
+
+    if mode == "chat":
+        endpoint = "streamGenerateContent" if stream else "generateContent"
+        url = f"{VERTEX_EXPRESS_BASE_URL}/v1/publishers/google/models/{model}:{endpoint}?key={api_key}"
+        if stream:
+            url += "&alt=sse"
+    elif mode == "embedding":
+        endpoint = "predict"
+        url = f"{VERTEX_EXPRESS_BASE_URL}/v1/publishers/google/models/{model}:{endpoint}?key={api_key}"
+    elif mode == "count_tokens":
+        endpoint = "countTokens"
+        url = f"{VERTEX_EXPRESS_BASE_URL}/v1/publishers/google/models/{model}:{endpoint}?key={api_key}"
+    else:
+        raise ValueError(f"Unsupported mode for Vertex AI Express: {mode}")
+
+    return url, endpoint
+
+
 def _get_gemini_url(
     mode: all_gemini_url_modes,
     model: str,
@@ -340,10 +362,10 @@ def _get_gemini_url(
     from litellm.llms.vertex_ai.gemini.vertex_and_google_ai_studio_gemini import (
         VertexGeminiConfig,
     )
-    
+
     _gemini_model_name = "models/{}".format(model)
     api_version = "v1alpha" if VertexGeminiConfig._is_gemini_3_or_newer(model) else "v1beta"
-    
+
     if mode == "chat":
         endpoint = "generateContent"
         if stream is True:
@@ -352,10 +374,8 @@ def _get_gemini_url(
                 api_version, _gemini_model_name, endpoint, gemini_api_key
             )
         else:
-            url = (
-                "https://generativelanguage.googleapis.com/{}/{}:{}?key={}".format(
-                    api_version, _gemini_model_name, endpoint, gemini_api_key
-                )
+            url = "https://generativelanguage.googleapis.com/{}/{}:{}?key={}".format(
+                api_version, _gemini_model_name, endpoint, gemini_api_key
             )
     elif mode == "embedding":
         endpoint = "embedContent"
@@ -400,9 +420,7 @@ def _check_text_in_content(parts: List[PartType]) -> bool:
 def _fix_enum_empty_strings(schema, depth=0):
     """Fix empty strings in enum values by replacing them with None. Gemini doesn't accept empty strings in enums."""
     if depth > DEFAULT_MAX_RECURSE_DEPTH:
-        raise ValueError(
-            f"Max depth of {DEFAULT_MAX_RECURSE_DEPTH} exceeded while processing schema."
-        )
+        raise ValueError(f"Max depth of {DEFAULT_MAX_RECURSE_DEPTH} exceeded while processing schema.")
 
     if "enum" in schema and isinstance(schema["enum"], list):
         schema["enum"] = [None if value == "" else value for value in schema["enum"]]
@@ -426,9 +444,7 @@ def _fix_enum_types(schema, depth=0):
     include a string type), remove the enum to avoid provider validation errors.
     """
     if depth > DEFAULT_MAX_RECURSE_DEPTH:
-        raise ValueError(
-            f"Max depth of {DEFAULT_MAX_RECURSE_DEPTH} exceeded while processing schema."
-        )
+        raise ValueError(f"Max depth of {DEFAULT_MAX_RECURSE_DEPTH} exceeded while processing schema.")
 
     if not isinstance(schema, dict):
         return
@@ -584,11 +600,7 @@ def _filter_anyof_fields(schema_dict: Dict[str, Any]) -> Dict[str, Any]:
 
     if isinstance(schema_dict, dict) and schema_dict.get("anyOf"):
         any_of = schema_dict["anyOf"]
-        if (
-            (title or description)
-            and isinstance(any_of, list)
-            and all(isinstance(item, dict) for item in any_of)
-        ):
+        if (title or description) and isinstance(any_of, list) and all(isinstance(item, dict) for item in any_of):
             for item in any_of:
                 if title:
                     item["title"] = title
@@ -615,9 +627,7 @@ def process_items(schema, depth=0):
                         process_items(item, depth + 1)
 
 
-def set_schema_property_ordering(
-    schema: Dict[str, Any], depth: int = 0
-) -> Dict[str, Any]:
+def set_schema_property_ordering(schema: Dict[str, Any], depth: int = 0) -> Dict[str, Any]:
     """
     vertex ai and generativeai apis order output of fields alphabetically, unless you specify the order.
     python dicts retain order, so we just use that. Note that this field only applies to structured outputs, and not tools.
@@ -644,9 +654,7 @@ def set_schema_property_ordering(
     return schema
 
 
-def filter_schema_fields(
-    schema_dict: Dict[str, Any], valid_fields: Set[str], processed=None
-) -> Dict[str, Any]:
+def filter_schema_fields(schema_dict: Dict[str, Any], valid_fields: Set[str], processed=None) -> Dict[str, Any]:
     """
     Recursively filter a schema dictionary to keep only valid fields.
     """
@@ -669,10 +677,7 @@ def filter_schema_fields(
             continue
 
         if key == "properties" and isinstance(value, dict):
-            result[key] = {
-                k: filter_schema_fields(v, valid_fields, processed)
-                for k, v in value.items()
-            }
+            result[key] = {k: filter_schema_fields(v, valid_fields, processed) for k, v in value.items()}
         elif key == "format":
             if value in {"enum", "date-time"}:
                 result[key] = value
@@ -682,7 +687,8 @@ def filter_schema_fields(
             result[key] = filter_schema_fields(value, valid_fields, processed)
         elif key == "anyOf" and isinstance(value, list):
             result[key] = [
-                filter_schema_fields(item, valid_fields, processed) for item in value  # type: ignore
+                filter_schema_fields(item, valid_fields, processed)
+                for item in value  # type: ignore
             ]
         else:
             result[key] = value
@@ -711,19 +717,14 @@ def convert_anyof_null_to_nullable(schema, depth=0):
         if len(anyof) == 0:
             # Edge case: response schema with only null type present is invalid in Vertex AI
             raise ValueError(
-                "Invalid input: AnyOf schema with only null type is not supported. "
-                "Please provide a non-null type."
+                "Invalid input: AnyOf schema with only null type is not supported. Please provide a non-null type."
             )
 
         if contains_null:
             # set all types to nullable following guidance found here: https://cloud.google.com/vertex-ai/generative-ai/docs/samples/generativeaionvertexai-gemini-controlled-generation-response-schema-3#generativeaionvertexai_gemini_controlled_generation_response_schema_3-python
             for atype in anyof:
                 # Remove items field if type is array and items is empty
-                if (
-                    atype.get("type") == "array"
-                    and "items" in atype
-                    and not atype["items"]
-                ):
+                if atype.get("type") == "array" and "items" in atype and not atype["items"]:
                     atype.pop("items")
                 atype["nullable"] = True
 
@@ -817,10 +818,19 @@ def _convert_schema_types(schema, depth=0):
     if "type" in schema:
         type_val = schema["type"]
         if isinstance(type_val, list) and len(type_val) > 1:
-            # Convert type arrays to anyOf format            
+            # Convert type arrays to anyOf format
             # Fields that are specific to object/array types and should move into anyOf
-            type_specific_fields = {"properties", "required", "additionalProperties", "items", "minItems", "maxItems", "minProperties", "maxProperties"}
-            
+            type_specific_fields = {
+                "properties",
+                "required",
+                "additionalProperties",
+                "items",
+                "minItems",
+                "maxItems",
+                "minProperties",
+                "maxProperties",
+            }
+
             any_of: List[Dict[str, Any]] = []
             for t in type_val:
                 if not isinstance(t, str):
@@ -829,7 +839,7 @@ def _convert_schema_types(schema, depth=0):
                     # Keep null entry minimal so we can strip it later.
                     any_of.append({"type": "null"})
                     continue
-                
+
                 # For object/array types, include type-specific fields
                 if t in ("object", "array"):
                     item_schema = {"type": t}
@@ -841,13 +851,13 @@ def _convert_schema_types(schema, depth=0):
                 else:
                     # For primitive types, only include the type
                     any_of.append({"type": t})
-            
+
             # Remove type-specific fields from parent if we moved them into anyOf
             has_object_or_array = any(t in ("object", "array") for t in type_val if isinstance(t, str))
             if has_object_or_array:
                 for field in type_specific_fields:
                     schema.pop(field, None)
-            
+
             schema["anyOf"] = any_of
             schema.pop("type")
         elif isinstance(type_val, list) and len(type_val) == 1:
@@ -899,9 +909,7 @@ def get_vertex_model_id_from_url(url: str) -> Optional[str]:
     return match.group(1) if match else None
 
 
-def replace_project_and_location_in_route(
-    requested_route: str, vertex_project: str, vertex_location: str
-) -> str:
+def replace_project_and_location_in_route(requested_route: str, vertex_project: str, vertex_location: str) -> str:
     """
     Replace project and location values in the route with the provided values
     """
@@ -934,9 +942,7 @@ def construct_target_url(
     new_base_url = httpx.URL(base_url)
     if "locations" in requested_route:  # contains the target project id + location
         if vertex_project and vertex_location:
-            requested_route = replace_project_and_location_in_route(
-                requested_route, vertex_project, vertex_location
-            )
+            requested_route = replace_project_and_location_in_route(requested_route, vertex_project, vertex_location)
         return new_base_url.copy_with(path=requested_route)
 
     """
@@ -957,9 +963,7 @@ def construct_target_url(
         vertex_version = "v1beta1"
         requested_route = requested_route.replace("/v1beta1/", "/", 1)
 
-    base_requested_route = "{}/projects/{}/locations/{}".format(
-        vertex_version, vertex_project, vertex_location
-    )
+    base_requested_route = "{}/projects/{}/locations/{}".format(vertex_version, vertex_project, vertex_location)
 
     updated_requested_route = "/" + base_requested_route + requested_route
 
@@ -979,9 +983,7 @@ def is_global_only_vertex_model(model: str) -> bool:
     """
     from litellm.utils import get_supported_regions
 
-    supported_regions = get_supported_regions(
-        model=model, custom_llm_provider="vertex_ai"
-    )
+    supported_regions = get_supported_regions(model=model, custom_llm_provider="vertex_ai")
     if supported_regions is None:
         return False
     return "global" in supported_regions
@@ -1010,9 +1012,7 @@ class VertexAIModelInfo(BaseLLMModelInfo):
     ) -> dict:
         raise NotImplementedError("Vertex AI models are not supported yet")
 
-    def get_models(
-        self, api_key: Optional[str] = None, api_base: Optional[str] = None
-    ) -> List[str]:
+    def get_models(self, api_key: Optional[str] = None, api_base: Optional[str] = None) -> List[str]:
         """
         Returns a list of models supported by this provider.
         """
@@ -1067,9 +1067,7 @@ class VertexAITokenCounter(BaseTokenCounter):
         )
 
         deployment = deployment or {}
-        count_tokens_params_request = copy.deepcopy(
-            deployment.get("litellm_params", {})
-        )
+        count_tokens_params_request = copy.deepcopy(deployment.get("litellm_params", {}))
 
         # Check if this is a partner model (Claude, Mistral, etc.)
         if VertexAIPartnerModels.is_vertex_partner_model(model_to_use):
@@ -1077,18 +1075,16 @@ class VertexAITokenCounter(BaseTokenCounter):
             partner_models_handler = VertexAIPartnerModels()
 
             # Extract vertex-specific params from litellm_params
-            vertex_project = count_tokens_params_request.get(
-                "vertex_project"
-            ) or count_tokens_params_request.get("vertex_ai_project")
-            
-            vertex_location = count_tokens_params_request.get(
-                "vertex_location"
-            ) or count_tokens_params_request.get("vertex_ai_location")
+            vertex_project = count_tokens_params_request.get("vertex_project") or count_tokens_params_request.get(
+                "vertex_ai_project"
+            )
+
+            vertex_location = count_tokens_params_request.get("vertex_location") or count_tokens_params_request.get(
+                "vertex_ai_location"
+            )
 
             # Count tokens not available on global location: https://docs.cloud.google.com/vertex-ai/generative-ai/docs/partner-models/claude/count-tokens
-            vertex_location = count_tokens_params_request.get(
-                "vertex_count_tokens_location"
-            ) or vertex_location
+            vertex_location = count_tokens_params_request.get("vertex_count_tokens_location") or vertex_location
 
             vertex_credentials = count_tokens_params_request.get(
                 "vertex_credentials"
